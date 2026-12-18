@@ -11,6 +11,7 @@ Eine Überweisung aufs Sparkonto wird als Kategorie «Sparen» eingetragen: Sie 
 - Feste Rate: «Jeden Monat gleich viel sparen» (Standard CHF 200). 0 heisst: Rate nach Lehrjahr.
 - Die Rate gilt ab jedem Lohntag automatisch für die neue Periode. Ändert sich der Plan, hält die App die Raten vergangener Perioden fest (`car.hist`), damit der Verlauf nicht rückwirkend ändert.
 - Der Sparverlauf zeigt gespart insgesamt gegen den Plan, dazu eine Tabelle pro Periode. Eine Periode heisst nach dem Monat, in dem sie endet.
+- Lohn vor dem Lohntag (bis 7 Tage): Ab dem Eintrag gelten Sparplan, Spar-Hinweis und Kontoziel schon für den neuen Monat (`planPeriod`).
 - Ziel pro Periode: Auf «Heute» lässt sich das Kontoziel der laufenden Periode setzen (`settings.goals`).
 
 ## Abgleich zwischen Geräten
