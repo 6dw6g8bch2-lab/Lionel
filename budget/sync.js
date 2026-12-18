@@ -68,6 +68,8 @@ function mergeSettings(sa, sb) {
   const saveGoals = {...(lose.saveGoals && typeof lose.saveGoals === "object" ? lose.saveGoals : {}), ...(win.saveGoals && typeof win.saveGoals === "object" ? win.saveGoals : {})};
   let out = Object.keys(goals).length ? {...win, goals} : win;
   if (Object.keys(saveGoals).length) out = {...out, saveGoals};
+  // Ältere App-Versionen kennen die Aufteilung nicht: nicht verlieren
+  if (!win.shares && lose.shares) out = {...out, shares:lose.shares};
   return out;
 }
 // Sparplan: neuere Änderung gewinnt. Bei gleichem Stand gewinnt die Version, die die feste Rate kennt (ältere App-Versionen lassen sie weg).
