@@ -7,6 +7,12 @@ Läuft komplett im Browser, offline, ohne Server. Daten liegen nur auf dem Gerä
 Ist der Sparplan übernommen, reserviert die App die monatliche Sparrate im Tagesbudget, so wie offene Fixkosten.
 Eine Überweisung aufs Sparkonto wird als Kategorie «Sparen» eingetragen: Sie senkt den Kontostand, zählt aber nicht als Ausgabe und erhöht das Gesparte.
 
+## Budget pro Monat (ab 4.0)
+- Jeden Monat gilt: Lohn netto − Fixkosten − Sparziel = Geld zum Ausgeben.
+- Verteilung (`settings.shares`, in «Mehr» änderbar, Summe 100 %): Essen 60, Freizeit 15, Kleider 10, Sonstiges 10, ÖV 5.
+- Das Sparziel pro Monat setzt Lionel auf «Heute» (`settings.saveGoals`, Schlüssel = Starttag der Periode). Ohne eigenes Ziel gilt die feste Rate aus dem Sparplan.
+- Das frühere Kontoziel (`settings.goal`, `settings.goals`) zählt nicht mehr.
+
 ## Sparplan und Sparverlauf
 - Feste Rate: «Jeden Monat gleich viel sparen» (Standard CHF 200). 0 heisst: Rate nach Lehrjahr.
 - Die Rate gilt ab jedem Lohntag automatisch für die neue Periode. Ändert sich der Plan, hält die App die Raten vergangener Perioden fest (`car.hist`), damit der Verlauf nicht rückwirkend ändert.

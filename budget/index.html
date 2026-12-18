@@ -50,12 +50,12 @@
         <button class="linkbtn" type="button" id="goalEdit">Ziel setzen</button>
       </div>
       <form class="goaledit" id="goalForm" hidden>
-        <label class="amount" for="gAmt"><span class="sr-only">Zielbetrag nach dem Lohn, </span><span>CHF</span><input id="gAmt" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0.00" aria-describedby="gHint"></label>
+        <label class="amount" for="gAmt"><span class="sr-only">Sparziel, </span><span>CHF</span><input id="gAmt" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0.00" aria-describedby="gHint"></label>
         <p class="hint" id="gHint"></p>
         <div class="btnrow">
           <button class="btn primary" type="submit">Ziel speichern</button>
           <button class="btn" type="button" id="gCancel">Abbrechen</button>
-          <button class="btn" type="button" id="gDefault" hidden>Standardziel verwenden</button>
+          <button class="btn" type="button" id="gDefault" hidden>Standard verwenden</button>
         </div>
         <p class="status" id="gMsg" role="status"></p>
       </form>
@@ -209,15 +209,14 @@
 
     <section class="card" aria-labelledby="sTitle">
       <h2 id="sTitle">Budget</h2>
-      <p class="hint">Der Kontostand wird ab dem Startdatum aus deinen Einträgen berechnet. Die Limits gelten für jede Periode vom Lohntag bis zum Tag davor.</p>
+      <p class="hint">Der Kontostand wird ab dem Startdatum aus deinen Einträgen berechnet. Jeden Monat rechnet die App: Lohn − Fixkosten − Sparziel = Geld zum Ausgeben. Das verteilt sie nach deinen Prozenten auf die Kategorien. Das Sparziel legst du auf «Heute» fest.</p>
       <div class="grid">
         <label class="field"><span class="flabel">Kontostand am Morgen (CHF)</span><input id="sBal" type="text" inputmode="decimal"></label>
         <label class="field"><span class="flabel">an diesem Datum</span><input id="sDate" type="date"></label>
         <label class="field"><span class="flabel">Lohn netto (CHF)</span><input id="sInc" type="text" inputmode="decimal"></label>
         <label class="field"><span class="flabel">Lohntag im Monat</span><input id="sDay" type="number" inputmode="numeric" min="1" max="28" step="1"></label>
-        <label class="field span2"><span class="flabel">Ziel: Kontostand direkt nach dem Lohn (CHF)</span><input id="sGoal" type="text" inputmode="decimal"></label>
       </div>
-      <h3 class="sub">Limits pro Periode</h3>
+      <h3 class="sub">Fixkosten und Aufteilung</h3>
       <div class="grid" id="limitFields"></div>
       <button class="btn primary" id="saveSettings" type="button">Speichern</button>
       <p class="status" id="setMsg" role="status"></p>

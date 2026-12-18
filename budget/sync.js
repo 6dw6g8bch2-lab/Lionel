@@ -65,7 +65,10 @@ async function writeRemote(blob) {
 function mergeSettings(sa, sb) {
   const win = (+sa.ts || 0) >= (+sb.ts || 0) ? sa : sb, lose = win === sa ? sb : sa;
   const goals = {...(lose.goals && typeof lose.goals === "object" ? lose.goals : {}), ...(win.goals && typeof win.goals === "object" ? win.goals : {})};
-  return Object.keys(goals).length ? {...win, goals} : win;
+  const saveGoals = {...(lose.saveGoals && typeof lose.saveGoals === "object" ? lose.saveGoals : {}), ...(win.saveGoals && typeof win.saveGoals === "object" ? win.saveGoals : {})};
+  let out = Object.keys(goals).length ? {...win, goals} : win;
+  if (Object.keys(saveGoals).length) out = {...out, saveGoals};
+  return out;
 }
 // Sparplan: neuere Änderung gewinnt. Bei gleichem Stand gewinnt die Version, die die feste Rate kennt (ältere App-Versionen lassen sie weg).
 function pickCar(a, b) {

@@ -338,3 +338,4 @@ dialog::backdrop{background:rgb(0 0 0 / .4)}
 .his tbody th small,.his td small{display:block;font-size:.75rem;color:var(--muted);font-weight:400}
 .his td .pill{font-size:.72rem;padding:3px 8px}
 .his .older>summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:.9rem;min-height:44px;display:flex;align-items:center}
+.goalrow .gsub{display:block;font-size:.82rem;font-weight:400;color:var(--muted);margin-top:2px}
