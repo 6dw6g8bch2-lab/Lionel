@@ -2,7 +2,7 @@ name: Budget-App veröffentlichen
 on:
   push:
     branches: [main]
-    paths: ["budget/**", "wks/**", ".github/workflows/pages.yml"]
+    paths: ["budget/**", "wks/**", "planner/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      # Budget-App liegt im Hauptordner, WKS Wissen unter /wks/
+      # Budget-App liegt im Hauptordner, WKS Wissen unter /wks/, Planer unter /planner/
       - name: Seite zusammenstellen
         run: |
           mkdir -p _site
@@ -28,6 +28,8 @@ jobs:
           mkdir -p _site/wks
           cp -R wks/. _site/wks/
           rm -rf _site/wks/tools
+          mkdir -p _site/planner
+          cp -R planner/. _site/planner/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

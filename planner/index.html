@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Planer 2027</title>
+<meta name="description" content="Gewohnheiten, Tagesplan, Jahresziele und Monatsrückblick an einem Ort.">
+<meta name="theme-color" content="#0e1a14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Planer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<div class="shell">
+  <nav class="nav" aria-label="Bereiche">
+    <div class="brand" aria-hidden="true"><span class="brand-dot"></span>Planer 2027</div>
+    <button type="button" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20H4z"/><path d="M10 20v-5h4v5"/></svg><span>Übersicht</span></button>
+    <button type="button" data-view="habits"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Gewohnheiten</span></button>
+    <button type="button" data-view="day"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Tag</span></button>
+    <button type="button" data-view="goals"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg><span>Ziele</span></button>
+    <button type="button" data-view="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V5M15 20v-7M20 20v-4"/></svg><span>Rückblick</span></button>
+  </nav>
+  <main id="main" class="main" tabindex="-1"></main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" id="dlgForm" novalidate>
+    <header class="dlg-head">
+      <h2 id="dlgTitle"></h2>
+      <button type="button" class="icon-btn" data-act="dlg-close" aria-label="Schliessen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div id="dlgBody" class="dlg-body"></div>
+    <footer id="dlgFoot" class="dlg-foot"></footer>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
