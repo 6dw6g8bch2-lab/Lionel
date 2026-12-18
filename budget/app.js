@@ -1,6 +1,6 @@
 "use strict";
 /* Lionels Budget – läuft komplett im Browser, Daten liegen in localStorage auf dem Gerät. */
-const APP_VERSION = "4.0.1";
+const APP_VERSION = "4.1.0";
 const STORE_KEY = "lionel-budget-v1";
 const EARLY_PAY_DAYS = 7, MIN_TEMPO_DAYS = 5, GOOD_MARGIN = 20, WARN_SHARE = .8, PACE_TOL = .05, BACKUP_REMIND_DAYS = 7;
 
@@ -163,7 +163,8 @@ const payday = () => S.payday;
 const hasOwnGoal = per => !!(S.goals && Object.prototype.hasOwnProperty.call(S.goals, per.start));
 // Seit 4.0 gibt es kein Kontoziel mehr, nur noch das Sparziel pro Monat. Alte Werte bleiben gespeichert, zählen aber nicht.
 const goalFor = () => 0;
-const hasOwnSave = per => !!(S.saveGoals && Object.prototype.hasOwnProperty.call(S.saveGoals, per.start));
+const pkey = per => per.key || per.start;
+const hasOwnSave = per => !!(S.saveGoals && Object.prototype.hasOwnProperty.call(S.saveGoals, pkey(per)));
 function periodOf(s) {
   const d = D(s); let y = d.getFullYear(), m = d.getMonth();
   if (d.getDate() < payday()) { m--; if (m < 0) { m = 11; y--; } }
@@ -176,7 +177,7 @@ function balanceAt(day) { return r2(S.startBalance + (day >= S.startDate ? net(S
 // Limits rechnet die App selbst: Lohn − Fixkosten − Sparziel, verteilt nach S.shares. Ohne Lohn gibt es keine Limits.
 const fixedOf = () => Math.max(+S.limits.handy || 0, r2(S.recurring.reduce((a, r) => a + r.amount, 0)));
 function limitsFor(per) {
-  const inc = +S.income || 0, fix = fixedOf();
+  const inc = incomeOf(per), fix = fixedOf();
   if (!(inc > 0)) return fix > 0 ? {handy:fix} : {};   // ohne Lohn: nur die Fixkosten reservieren
   const spend = Math.max(r2(inc - fix - (saveOn() ? saveInfo(per).rate : 0)), 0), out = {handy:fix};
   let used = 0;
@@ -212,6 +213,19 @@ function planPeriod(day = todayIso()) {
   return e && e <= day ? next : cur;
 }
 const monthOf = per => MONL[D(per.end).getMonth()];
+// Laufender Budget-Zeitraum: Kam der Lohn früher, beginnt der neue Monat mit dem Lohn (Tagesbudget, Kategorien, Sparziel).
+function budgetPeriod(day = todayIso()) {
+  const pp = planPeriod(day);
+  if (pp.start <= day) return pp;
+  const s = earlyLohn(pp.start);
+  return {start:s, end:pp.end, days:diff(s, pp.end) + 1, key:pp.start};
+}
+// Lohn der Periode: aus «Mehr», sonst die eingetragenen Lohn-Zahlungen dieser Periode
+function incomeOf(per) {
+  if (+S.income > 0) return +S.income;
+  const k = pkey(per), end = per.end || periodOf(k).end;
+  return sum(P.filter(p => p.type === "in" && p.category === "lohn" && p.date >= addDays(k, -EARLY_PAY_DAYS) && p.date <= addDays(end, -EARLY_PAY_DAYS)));
+}
 // Zeitraum, wie Lionel ihn erlebt: ab dem Lohn, auch wenn er vor dem Lohntag kam
 const spanOf = per => fmtDay(earlyLohn(per.start) || per.start) + " – " + fmtDay(per.end);
 const longDay = s => { const d = D(s); return d.getDate() + ". " + MONL[d.getMonth()]; };
@@ -220,7 +234,7 @@ const chf0 = v => chf(v).replace(/\.00$/, "");
 const rateFor = yr => +C.flat > 0 ? +C.flat : (+C.rates[yr] || 0);
 function saveInfo(per) {
   const [sy, sm] = C.start.split("-").map(Number), s0 = sy * 12 + (sm - 1), d = D(per.start), k = d.getFullYear() * 12 + d.getMonth();
-  const yr = Math.floor((k - s0) / 12), sg = hasOwnSave(per) ? +S.saveGoals[per.start] : undefined, hr = C.hist ? C.hist[per.start] : undefined, rate = sg !== undefined ? sg : hr !== undefined ? +hr : (yr >= 0 && yr <= 2 ? rateFor(yr) : 0);
+  const yr = Math.floor((k - s0) / 12), sg = hasOwnSave(per) ? +S.saveGoals[pkey(per)] : undefined, hr = C.hist ? C.hist[pkey(per)] : undefined, rate = sg !== undefined ? sg : hr !== undefined ? +hr : (yr >= 0 && yr <= 2 ? rateFor(yr) : 0);
   const next = addDays(per.end, 1), from = earlyLohn(per.start) || per.start, to = earlyLohn(next) || next;
   const done = sum(P.filter(p => isSave(p) && p.date >= from && p.date < to));
   return {k, s0, yr, rate, done, rest:r2(Math.max(rate - done, 0))};
@@ -292,7 +306,7 @@ function facts(rows) { $("facts").innerHTML = rows.map(([k, v, c]) => `<div><dt>
 
 function renderHero() {
   heroBal = null; heroProjEnd = null; heroToday = null; heroDaily = null;
-  const today = todayIso(), per = periodOf(today), st = stats(per), total = budgetTotal(), goal = goalFor(per);
+  const today = todayIso(), per = budgetPeriod(today), st = stats(per), total = budgetTotal(per), goal = goalFor(per);
   renderGoalRow();
   const elapsed = diff(per.start, today) + 1, left = per.days - elapsed + 1, after = per.days - elapsed;
   const outs = st.list.filter(p => isSpend(p) && p.date <= today);
@@ -309,7 +323,7 @@ function renderHero() {
   const eL0 = earlyLohn(addDays(per.end, 1)), eL = eL0 && eL0 <= today ? eL0 : undefined, earlySave = eL ? sum(P.filter(p => isSave(p) && p.date >= eL && p.date <= today)) : 0;
   const balAdj = r2(balNow - earlyInc + earlySave);
   // Offene Sparrate wird wie offene Fixkosten reserviert. Ist sie überwiesen, sinkt der Kontostand um denselben Betrag.
-  const sv = saveInfo(per), saveRest = saveOn() && planPeriod(today).start === per.start ? sv.rest : 0;
+  const sv = saveInfo(per), saveRest = saveOn() && planPeriod(today).start === pkey(per) ? sv.rest : 0;
   const goalRoom = balAdj + varToday - goal - fixedRest - saveRest;
   const budgetRoom = total - fixedLimit > 0 ? (total - fixedLimit) - varBefore : Infinity;   // nur Fixkosten (ohne Lohn): kein Ausgabenbudget, nur der Kontostand zählt
   const base = r2(Math.min(budgetRoom, goalRoom));
@@ -376,7 +390,7 @@ function renderGoalRow() {
   row.classList.toggle("attn", fresh);
   $("goalLabel").textContent = `Sparziel ${monthOf(per)} · ${range}${own ? "" : " (Standard aus dem Sparplan)"}`;
   const spend = OUT.filter(c => !c.fixed).reduce((a, c) => a + (L[c.id] || 0), 0);
-  $("goalVal").innerHTML = `<span class="amt">${esc(chf0(sav))}</span> sparen${+S.income > 0 ? `<small class="gsub">Zum Ausgeben: ${esc(chf0(spend))}, davon Essen ${esc(chf0(L.essen || 0))}</small>` : ""}`;
+  $("goalVal").innerHTML = `<span class="amt">${esc(chf0(sav))}</span> sparen${incomeOf(per) > 0 ? `<small class="gsub">${spend > 0 ? `Zum Ausgeben: ${esc(chf0(spend))}, davon Essen ${esc(chf0(L.essen || 0))}` : "Zum Ausgeben bleibt nichts: Sparziel zu hoch"}</small>` : `<small class="gsub">Trag unter «Mehr» deinen Lohn netto ein, dann verteilt die App dein Geld.</small>`}`;
   $("goalEdit").textContent = "Ändern";
   $("goalEdit").setAttribute("aria-label", "Sparziel ändern für " + monthOf(per) + ", " + spanLong(per));
 }
@@ -387,7 +401,7 @@ function closeGoalForm(focus) {
 }
 // Vorschau: was bleibt bei diesem Sparziel pro Kategorie?
 function goalPreview() {
-  const per = periodOf(goalFormStart || planPeriod().start), inc = +S.income || 0, raw = $("gAmt").value.trim(), v = raw === "" ? NaN : parseAmt(raw);
+  const per = periodOf(goalFormStart || planPeriod().start), inc = incomeOf(per), raw = $("gAmt").value.trim(), v = raw === "" ? NaN : parseAmt(raw);
   const later = per.start > todayIso();
   $("gHint").textContent = `So viel legst du im ${monthOf(per)} aufs Sparkonto (${spanOf(per)}).${later ? ` Die Kategorien stellen am ${fmtDay(per.start)} um.` : ""}`;
   const box = $("gPrev");
@@ -410,7 +424,7 @@ function openGoalForm() {
 }
 function saveGoalForm(e) {
   e.preventDefault();
-  const m = $("gMsg"), inc = +S.income || 0, fix = fixedOf(), raw = $("gAmt").value.trim(), v = raw === "" ? NaN : parseAmt(raw);
+  const m = $("gMsg"), inc = incomeOf(periodOf(goalFormStart || planPeriod().start)), fix = fixedOf(), raw = $("gAmt").value.trim(), v = raw === "" ? NaN : parseAmt(raw);
   const bad = text => { $("gAmt").setAttribute("aria-invalid", "true"); $("gAmt").setAttribute("aria-describedby", "gHint gMsg"); m.className = "status err"; m.textContent = text; $("gAmt").focus(); };
   if (Number.isNaN(v) || v < 0) return bad("Bitte eine Zahl ab 0 eingeben, zum Beispiel 200.");
   if (inc > 0 && v > r2(inc - fix)) return bad(`Das ist mehr, als nach den Fixkosten übrig bleibt (${chf0(Math.max(r2(inc - fix), 0))}).`);
@@ -499,13 +513,13 @@ function renderBanners() {
 }
 
 function renderCats() {
-  const per = periodOf(todayIso()), cats = mode === "out" ? [...OUT, SAVE] : IN, st = stats(per), sv = saveInfo(planPeriod());
+  const per = budgetPeriod(), cats = mode === "out" ? [...OUT, SAVE] : IN, st = stats(per), sv = saveInfo(per);
   $("entryPanel").classList.toggle("income", mode === "in");
   document.querySelectorAll("#modeSeg [data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   $("entryHint").textContent = mode === "out" ? `Betrag eingeben, dann Kategorie antippen. Die Beträge gelten für ${monthOf(per)} bis ${fmtDay(per.end)}.` : "Betrag eingeben, dann antippen, woher das Geld kommt.";
   $("cats").innerHTML = cats.map(c => {
     let sub = "";
-    if (c.id === SAVE.id) sub = saveOn() && sv.rate > 0 ? (sv.rest > 0 ? `<small><span class="sr-only">, </span>${planPeriod().start !== per.start ? monthOf(planPeriod()) + ": " : ""}${chf(sv.rest, {bare:true})} offen</small>` : `<small class="good"><span class="sr-only">, </span>erledigt</small>`) : `<small class="none"><span class="sr-only">, </span>Sparziel</small>`;
+    if (c.id === SAVE.id) sub = saveOn() && sv.rate > 0 ? (sv.rest > 0 ? `<small><span class="sr-only">, </span>${chf(sv.rest, {bare:true})} offen</small>` : `<small class="good"><span class="sr-only">, </span>erledigt</small>`) : `<small class="none"><span class="sr-only">, </span>Sparziel</small>`;
     else if (mode === "out") {
       const LL = limitsFor(per), lim = +LL[c.id] || 0, used = st.by[c.id] || 0;
       if (lim > 0 || (LL[c.id] === 0 && used > 0)) { const rest = lim - used; sub = rest >= 0 ? `<small><span class="sr-only">, </span>${chf(rest, {bare:true})} ${c.fixed ? "offen" : "frei"}</small>` : `<small class="bad"><span class="sr-only">, </span>${chf(-rest, {bare:true})} drüber</small>`; }
