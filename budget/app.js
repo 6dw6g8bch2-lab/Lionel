@@ -1,6 +1,6 @@
 "use strict";
 /* Lionels Budget – läuft komplett im Browser, Daten liegen in localStorage auf dem Gerät. */
-const APP_VERSION = "3.2.0";
+const APP_VERSION = "3.2.1";
 const STORE_KEY = "lionel-budget-v1";
 const EARLY_PAY_DAYS = 7, MIN_TEMPO_DAYS = 5, GOOD_MARGIN = 20, WARN_SHARE = .8, PACE_TOL = .05, BACKUP_REMIND_DAYS = 7;
 
@@ -188,6 +188,9 @@ function planPeriod(day = todayIso()) {
 const monthOf = per => MONL[D(per.end).getMonth()];
 // Zeitraum, wie Lionel ihn erlebt: ab dem Lohn, auch wenn er vor dem Lohntag kam
 const spanOf = per => fmtDay(earlyLohn(per.start) || per.start) + " – " + fmtDay(per.end);
+const longDay = s => { const d = D(s); return d.getDate() + ". " + MONL[d.getMonth()]; };
+const spanLong = per => longDay(earlyLohn(per.start) || per.start) + " bis " + longDay(per.end);
+const chf0 = v => chf(v).replace(/\.00$/, "");
 const rateFor = yr => +C.flat > 0 ? +C.flat : (+C.rates[yr] || 0);
 function saveInfo(per) {
   const [sy, sm] = C.start.split("-").map(Number), s0 = sy * 12 + (sm - 1), d = D(per.start), k = d.getFullYear() * 12 + d.getMonth();
@@ -277,10 +280,10 @@ function renderHero() {
   const balNow = balanceAt(addDays(today, 1));
   // Lohn, der schon vor dem Lohntag kam (z. B. am 23.), gehört zur nächsten Periode
   const earlyInc = sum(P.filter(p => p.type === "in" && p.category === "lohn" && p.date > addDays(per.end, -EARLY_PAY_DAYS) && p.date <= today));
-  const eL = earlyLohn(addDays(per.end, 1)), earlySave = eL ? sum(P.filter(p => isSave(p) && p.date >= eL && p.date <= today)) : 0;
+  const eL0 = earlyLohn(addDays(per.end, 1)), eL = eL0 && eL0 <= today ? eL0 : undefined, earlySave = eL ? sum(P.filter(p => isSave(p) && p.date >= eL && p.date <= today)) : 0;
   const balAdj = r2(balNow - earlyInc + earlySave);
   // Offene Sparrate wird wie offene Fixkosten reserviert. Ist sie überwiesen, sinkt der Kontostand um denselben Betrag.
-  const sv = saveInfo(per), saveRest = saveOn() ? sv.rest : 0;
+  const sv = saveInfo(per), saveRest = saveOn() && planPeriod(today).start === per.start ? sv.rest : 0;
   const goalRoom = balAdj + varToday - goal - fixedRest - saveRest;
   const budgetRoom = total > 0 ? (total - fixedLimit) - varBefore : Infinity;
   const base = r2(Math.min(budgetRoom, goalRoom));
@@ -306,7 +309,7 @@ function renderHero() {
   const res = []; if (fixedRest > 0) res.push(`${chf(fixedRest)} für Fixkosten`); if (saveRest > 0) res.push(`${chf(saveRest)} fürs Sparziel`);
   if (!lohnDue && saveRest > 0 && goalRoom <= 0 && Math.min(budgetRoom, goalRoom + saveRest) > 0) sub = `Mit der Sparrate von ${chf(saveRest)} geht es diesen Monat nicht auf, es fehlen ${chf(-base)}. Überweis weniger aufs Sparkonto oder gib bis zum Lohn nichts mehr aus.`;
   else if (base <= 0) sub = `Dein Budget ist um ${chf(-base)} überzogen. Bis zum Lohn solltest du nichts mehr ausgeben.`;
-  else if (todayLeft >= 0) sub = `${eL ? `Dein Lohn für ${monthOf(periodOf(addDays(per.end, 1)))} ist schon da. Er zählt ab dem ${fmtDay(addDays(per.end, 1))}, bis dahin noch ${left} ${left === 1 ? "Tag" : "Tage"}.` : `Noch ${left} ${left === 1 ? "Tag" : "Tage"} bis zum Lohn.`}${res.length ? ` Reserviert: ${res.join(" und ")}.` : ""}`;
+  else if (todayLeft >= 0) sub = `${eL ? `Dein Lohn für ${monthOf(periodOf(addDays(per.end, 1)))} ist da: Kontoziel und Sparplan ${monthOf(periodOf(addDays(per.end, 1)))} gelten schon. Fürs Tagesbudget zählt er erst ab dem ${fmtDay(addDays(per.end, 1))}, bis dahin noch ${left} ${left === 1 ? "Tag" : "Tage"}.` : `Noch ${left} ${left === 1 ? "Tag" : "Tage"} bis zum Lohn.`}${res.length ? ` Reserviert: ${res.join(" und ")}.` : ""}`;
   else sub = `Du bist heute ${chf(-todayLeft)} über deinem Tagesbudget von ${chf(daily)}.${left > 1 ? ` Ab morgen hast du noch ${chf(tomorrow)} pro Tag.` : ""}`;
   $("heroSub").textContent = sub;
   const goalPart = goal > 0 ? (projEnd >= goal + GOOD_MARGIN ? "good" : projEnd >= goal ? "warn" : "bad") : "none";
@@ -345,10 +348,10 @@ function renderGoalRow() {
   const row = $("goalRow"); row.hidden = noSetup || !$("goalForm").hidden;
   const range = spanOf(per), own = hasOwnGoal(per), early = !own && goal > 0 && diff(per.start, today) <= 4;
   row.classList.toggle("attn", early);
-  $("goalLabel").textContent = early ? `Neuer Monat ${monthOf(per)}, noch kein eigenes Ziel. Es gilt das Standardziel:` : `Kontoziel ${monthOf(per)} · ${range}${goal > 0 && !own ? " (Standard)" : ""}`;
-  $("goalVal").textContent = goal > 0 ? `${chf(r2(goal + inc))} nach dem Lohn` : "noch nicht gesetzt";
+  $("goalLabel").textContent = early ? `Kontoziel ${monthOf(per)}: Es gilt noch das Standardziel` : `Kontoziel ${monthOf(per)} · ${range}${goal > 0 && !own ? " (Standard)" : ""}`;
+  $("goalVal").innerHTML = goal > 0 ? `<span class="amt">${esc(chf(r2(goal + inc)))}</span> nach dem Lohn` : "noch nicht gesetzt";
   $("goalEdit").textContent = goal > 0 ? "Ändern" : "Ziel setzen";
-  $("goalEdit").setAttribute("aria-label", (goal > 0 ? "Ziel ändern" : "Ziel setzen") + " für " + range);
+  $("goalEdit").setAttribute("aria-label", (goal > 0 ? "Ziel ändern" : "Ziel setzen") + " für " + monthOf(per) + ", " + spanLong(per));
 }
 function closeGoalForm(focus) {
   goalFormStart = null; $("goalForm").hidden = true; $("gMsg").textContent = "";
@@ -376,7 +379,7 @@ function saveGoalForm(e) {
   // Gespeichert wird das Ziel vor dem Lohn, eingegeben wird es nach dem Lohn (wie in «Mehr»)
   S = {...S, goals:{...S.goals, [start]:r2(v - inc)}, ts:Date.now()};
   if (!save()) return;
-  closeGoalForm(true); renderAll(); toast(`Ziel für ${range} gespeichert.`);
+  closeGoalForm(true); renderAll(); toast(`Kontoziel ${monthOf(per)} gespeichert.`);
 }
 function resetGoalForm() {
   const start = goalFormStart || planPeriod().start, goals = {...S.goals}; delete goals[start];
@@ -443,11 +446,11 @@ function renderBanners() {
   lohnDue = S.income > 0 && per.start > S.startDate && !P.some(p => p.type === "in" && p.category === "lohn" && p.date >= addDays(per.start, -EARLY_PAY_DAYS) && p.date <= per.end);
   if (lohnDue) out.push(`<div class="banner"><div class="t"><b>Lohn eingegangen?</b>Lohn vom ${esc(fmtDay(per.start))} ist noch nicht eingetragen.</div><div class="acts"><button class="btn primary" type="button" data-lohn="${per.start}">${esc(chf(S.income))} eintragen</button></div></div>`);
   // Lohn kommt manchmal ein paar Tage vor dem Lohntag
-  else if (S.income > 0 && diff(today, per.end) < 3 && !P.some(p => p.type === "in" && p.category === "lohn" && p.date > addDays(per.end, -EARLY_PAY_DAYS)))
-    out.push(`<div class="banner"><div class="t"><b>Lohn schon da?</b>Manchmal kommt er vor dem ${esc(fmtDay(addDays(per.end, 1)))}.</div><div class="acts"><button class="btn" type="button" data-lohn="${today}">${esc(chf(S.income))} eintragen</button></div></div>`);
+  else if (S.income > 0 && today >= addDays(per.end, 1 - EARLY_PAY_DAYS) && !P.some(p => p.type === "in" && p.category === "lohn" && p.date > addDays(per.end, -EARLY_PAY_DAYS)))
+    out.push(`<div class="banner"><div class="t"><b>Lohn für ${esc(monthOf(periodOf(addDays(per.end, 1))))} schon da?</b>Manchmal kommt er vor dem ${esc(fmtDay(addDays(per.end, 1)))}. Trägst du ihn ein, gelten Kontoziel und Sparplan ${esc(monthOf(periodOf(addDays(per.end, 1))))} ab heute.</div><div class="acts"><button class="btn" type="button" data-lohn="${today}">${esc(chf(S.income))} eintragen</button></div></div>`);
   const sp = planPeriod(today), spNew = sp.start !== per.start, sv = saveInfo(sp);
   if (saveOn() && sv.rest > 0 && !lohnDue && !S.skips["save:" + sp.start] && (spNew || P.some(p => p.type === "in" && p.category === "lohn" && p.date >= addDays(per.start, -EARLY_PAY_DAYS) && p.date <= per.end)))
-    out.push(`<div class="banner"><div class="t"><b>${spNew || diff(sp.start, today) <= 4 ? `Neuer Monat ${monthOf(sp)}: ` : ""}${sv.done > 0 ? "noch " : ""}${esc(chf(sv.rest))} fürs Sparziel</b>${sv.done > 0 ? `Schon ${esc(chf(sv.done))} von ${esc(chf(sv.rate))} überwiesen. ` : spNew || diff(sp.start, today) <= 4 ? `Dein Sparplan bis ${esc(fmtDay(sp.end))}. ` : ""}Schon aufs Sparkonto überwiesen?</div><div class="acts"><button class="btn ghost" type="button" data-skip="save" aria-label="Sparziel-Hinweis ausblenden">Später</button><button class="btn primary" type="button" data-save="${sv.rest}" aria-label="${esc(chf(sv.rest))} fürs Sparziel eintragen">Eintragen</button></div></div>`);
+    out.push(`<div class="banner"><div class="t"><b>${spNew || diff(sp.start, today) <= 4 ? `Neuer Monat ${monthOf(sp)}: ` : ""}${sv.done > 0 ? "noch " : ""}${esc(chf0(sv.rest))} fürs Sparziel</b>${sv.done > 0 ? `Schon ${esc(chf0(sv.done))} von ${esc(chf0(sv.rate))} überwiesen. ` : spNew || diff(sp.start, today) <= 4 ? `Gilt für ${esc(spanOf(sp))}. ` : ""}Schon aufs Sparkonto überwiesen?</div><div class="acts"><button class="btn ghost" type="button" data-skip="save" aria-label="Sparziel-Hinweis ausblenden">Später</button><button class="btn primary" type="button" data-save="${sv.rest}" aria-label="${esc(chf0(sv.rest))} fürs Sparziel eintragen">Eintragen</button></div></div>`);
   for (const r of S.recurring) {
     const due = dueDate(per, r.day), key = r.id + ":" + per.start;
     if (due > today || S.skips[key] || P.some(p => p.rid === r.id && p.date >= per.start && p.date <= per.end)) continue;
@@ -681,6 +684,8 @@ function carPlan() {
   return {target, rows, saved, end:total, reach, need, nowYr:sv.yr, sv, endLabel:MONL[endK % 12] + " " + Math.floor(endK / 12)};
 }
 // Sparverlauf wie ein Kursverlauf: Periode für Periode. Name = Monat, in dem die Periode endet (25. Okt – 24. Nov = November).
+// Endet eine Periode früher, weil der nächste Lohn vorzeitig kam, endet sie am Tag davor
+const rowEnd = per => { const e = earlyLohn(addDays(per.end, 1)); return e && e <= todayIso() ? addDays(e, -1) : per.end; };
 function renderSaveHistory() {
   const box = $("hisBody"); if (!box) return;
   const today = todayIso(), cur = planPeriod(today);
@@ -719,7 +724,7 @@ function renderSaveHistory() {
     else if (r.isCur) stt = `<span class="pill neutral">läuft</span>`;
     else if (caught) stt = `<span class="pill good">aufgeholt</span>`;
     else stt = `<span class="pill warn">${esc(amt(r2(r.rate - r.done)))} fehlen</span>`;
-    return `<tr${r.isCur ? ' class="now" aria-current="true"' : ""}><th scope="row">${MONL[r.m]}${r.isCur ? ' <span class="nowtag">jetzt</span>' : ""}<small>${esc(dShort(earlyLohn(r.per.start) || r.per.start))}–${esc(dShort(r.per.end))}</small></th><td>${esc(amt(r.done))}${r.rate > 0 ? `<small>von ${esc(amt(r.rate))}</small>` : ""}</td><td>${stt}</td></tr>`;
+    return `<tr${r.isCur ? ' class="now" aria-current="true"' : ""}><th scope="row">${MONL[r.m]}${r.isCur ? ' <span class="nowtag">jetzt</span>' : ""}<small aria-hidden="true">${esc(dShort(earlyLohn(r.per.start) || r.per.start))}–${esc(dShort(rowEnd(r.per)))}</small><span class="sr-only">, ${esc(longDay(earlyLohn(r.per.start) || r.per.start))} bis ${esc(longDay(rowEnd(r.per)))}</span></th><td>${esc(amt(r.done))}${r.rate > 0 ? `<small>von ${esc(amt(r.rate))}</small>` : ""}</td><td>${stt}</td></tr>`;
   };
   const table = (rs, label) => `<div class="tablewrap" role="region" aria-label="${label}" tabindex="0"><table><caption class="sr-only">${label}</caption>
       <thead><tr><th scope="col">Monat</th><th scope="col">Überwiesen</th><th scope="col">Stand</th></tr></thead><tbody>${rs.map(line).join("")}</tbody></table></div>`;
@@ -736,7 +741,7 @@ function renderSaveHistory() {
     <div class="leg"><span><svg width="18" height="8" aria-hidden="true"><line x1="1" x2="17" y1="4" y2="4" stroke="var(--accent)" stroke-width="2.5"/></svg>gespart insgesamt</span><span><svg width="18" height="8" aria-hidden="true"><line x1="1" x2="17" y1="4" y2="4" stroke="var(--neutral)" stroke-width="2" stroke-dasharray="4 3"/></svg>Plan insgesamt</span></div>
     ${table(recent, "Sparen pro Monat")}
     ${older.length ? `<details class="older"><summary>Ältere Monate (${older.length})</summary>${table(older, "Ältere Monate")}</details>` : ""}
-    <p class="note">Die Rate für den neuen Monat gilt automatisch ab dem Lohntag.</p>`;
+    <p class="note">Die Rate für den neuen Monat gilt automatisch ab dem Lohntag, oder ab dem Lohn, wenn er früher kommt.</p>`;
 }
 function renderCar() {
   renderSaveHistory();
@@ -755,8 +760,8 @@ function renderCar() {
   let action;
   if (!carStored) action = `<div class="cta"><p>Das ist erst ein Vorschlag. Übernimmst du ihn, reserviert die App jeden Monat die Sparrate in deinem Tagesbudget${sv.rate > 0 ? `, im Moment <b>CHF ${amt(sv.rate)}</b>` : ""}. Dein Tagesbudget sinkt dadurch. Die Zahlen kannst du unten anpassen.</p><button class="btn primary" id="cAdopt" type="button">Plan übernehmen</button></div>`;
   else if (sv.rate <= 0) action = "";
-  else if (sv.rest > 0) action = `<div class="cta"><p><b>Diesen Monat:</b> CHF ${amt(sv.done)} von ${amt(sv.rate)} aufs Sparkonto überwiesen.${C.inBudget ? ` CHF ${amt(sv.rest)} sind in deinem Tagesbudget reserviert.` : ""}</p><button class="btn primary" id="cAdd" type="button">Ich habe CHF ${amt(sv.rest)} überwiesen</button></div>`;
-  else action = `<div class="cta done"><p><b>Diesen Monat erledigt.</b> CHF ${amt(sv.done)} sind auf dem Sparkonto.</p></div>`;
+  else if (sv.rest > 0) action = `<div class="cta"><p><b>${monthOf(planPeriod())}:</b> CHF ${amt(sv.done)} von ${amt(sv.rate)} aufs Sparkonto überwiesen.${C.inBudget ? (planPeriod().start !== periodOf(todayIso()).start ? ` Die CHF ${amt(sv.rest)} kommen aus deinem Lohn für ${monthOf(planPeriod())}, nicht aus dem Tagesbudget.` : ` CHF ${amt(sv.rest)} sind in deinem Tagesbudget reserviert.`) : ""}</p><button class="btn primary" id="cAdd" type="button">Ich habe CHF ${amt(sv.rest)} überwiesen</button></div>`;
+  else action = `<div class="cta done"><p><b>${monthOf(planPeriod())} erledigt.</b> CHF ${amt(sv.done)} sind auf dem Sparkonto.</p></div>`;
   $("carBody").innerHTML = `
     <div class="goalname">${esc(C.name)}</div>
     <div class="saved">${chf(p.saved)}<span class="of">von CHF ${int(p.target)} gespart · ${Math.round(pct * 100)} %</span></div>
@@ -982,7 +987,7 @@ function bind() {
     else if (b.dataset.save) addEntry({amount:+b.dataset.save, type:"out", category:SAVE.id, date:todayIso(), note:""}, {refill:false});
     else if (b.dataset.rec) { const r = S.recurring.find(x => x.id === b.dataset.rec); if (r) addEntry({amount:r.amount, type:"out", category:"handy", date:dueDate(per, r.day), note:r.name, rid:r.id}); }
     else if (b.dataset.skip) { const key = b.dataset.skip + ":" + (b.dataset.skip === "save" ? planPeriod().start : per.start); S.skips[key] = true; S.ts = Date.now(); save(); renderAll();
-      toast("Für diese Periode ausgeblendet.", {undo:() => { delete S.skips[key]; S.ts = Date.now(); save(); renderAll(); }}); }
+      toast(b.dataset.skip === "save" ? `Spar-Hinweis bis ${fmtDay(planPeriod().end)} ausgeblendet.` : "Für diese Periode ausgeblendet.", {undo:() => { delete S.skips[key]; S.ts = Date.now(); save(); renderAll(); }}); }
     const h = $("todayListTitle"); h.focus({preventScroll:true});
   });
 
