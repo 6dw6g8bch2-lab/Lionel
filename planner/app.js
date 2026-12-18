@@ -87,17 +87,20 @@ const IDEAS = {
 function defaults() {
   const t = today();
   const h = (name, area, icon, freq, target) => ({id:uid(), name, area, icon, freq, target, created:t});
+  const training = h("Training","health","dumbbell","week",3);
+  const talk = h("Gespräch mit jemandem aus Sales/Beratung","career","users","month",1);
   return {
     v:1, name:"Lionel", motto:"Meine Energie ist wertvoll, und ich entscheide, wohin sie geht.",
     areas: AREAS.map(a => ({...a})),
     habits: [
       h("Wasser trinken","health","drop","day",8),
-      h("Training","health","dumbbell","week",3),
+      training,
       h("Französisch 15 Min","lang","globe","day",1),
       h("BM-Stoff wiederholen","school","cap","week",4),
       h("10 Seiten lesen","career","book","day",1),
       h("Ausgaben eintragen","money","coin","day",1),
-      h("Vor 22:30 ins Bett","health","moon","day",1)
+      h("Vor 22:30 ins Bett","health","moon","day",1),
+      talk
     ],
     log: {},
     tasks: [],
@@ -106,8 +109,8 @@ function defaults() {
       {id:uid(), title:"Französisch auf Niveau B1", area:"lang", current:0, target:100, unit:"%", deadline:"2027-12-31"},
       {id:uid(), title:"Sparen", area:"money", current:0, target:2400, unit:"CHF", deadline:"2027-12-31"},
       {id:uid(), title:"Bücher lesen", area:"career", current:0, target:12, unit:"Bücher", deadline:"2027-12-31"},
-      {id:uid(), title:"Gespräche mit Leuten aus Sales und Beratung", area:"career", current:0, target:6, unit:"Gespräche", deadline:"2027-12-31"},
-      {id:uid(), title:"Trainings", area:"health", current:0, target:120, unit:"Trainings", deadline:"2027-12-31"}
+      {id:uid(), title:"Gespräche mit Leuten aus Sales und Beratung", area:"career", current:0, target:6, unit:"Gespräche", deadline:"2027-12-31", link:{habit:talk.id, since:t}},
+      {id:uid(), title:"Trainings", area:"health", current:0, target:120, unit:"Trainings", deadline:"2027-12-31", link:{habit:training.id, since:t}}
     ]
   };
 }
@@ -195,7 +198,25 @@ function overallStreak() {
   while (dayShare(k) === 1) { s++; k = addDays(k, -1); }
   return s;
 }
-const goalPct = g => g.target > 0 ? clamp(g.current / g.target, 0, 1) : 0;
+/* Ziel mit Gewohnheit verknüpft: jeder Haken ab link.since zählt +1, g.current ist der Teil von Hand */
+const linkedHabit = g => g.link ? S.habits.find(h => h.id === g.link.habit) || null : null;
+function ticks(h, from, to) {
+  let n = 0;
+  for (const k in S.log) {
+    if (k < from || k > to) continue;
+    const c = (S.log[k] && S.log[k][h.id]) || 0;
+    n += h.freq === "day" ? (c >= h.target ? 1 : 0) : c;
+  }
+  return n;
+}
+function autoPart(g) {
+  const h = linkedHabit(g); if (!h) return 0;
+  const t = today(), end = g.deadline && g.deadline < t ? g.deadline : t;
+  return ticks(h, g.link.since || "0000-00-00", end);
+}
+const goalValue = g => Math.round(((Number(g.current) || 0) + autoPart(g)) * 100) / 100;
+const goalsFor = h => S.goals.filter(g => g.link && g.link.habit === h.id);
+const goalPct = g => g.target > 0 ? clamp(goalValue(g) / g.target, 0, 1) : 0;
 function areaScore(aid) {
   const t = today(), from = addDays(t, -29);
   const parts = [];
@@ -235,6 +256,8 @@ function habitRow(h, k) {
   let sub = esc(a.name) + " · " + freqText(h);
   if (h.freq !== "day") sub += ` · ${periodSum(h, k)} von ${h.target} ${h.freq === "week" ? "diese Woche" : "diesen Monat"}`;
   else { const st = streak(h); if (st > 1) sub += ` · ${st} Tage in Folge`; }
+  const lg = goalsFor(h);
+  const linkLine = lg.length ? `<span class="hlink">→ zählt für «${esc(lg[0].title)}»${lg.length > 1 ? ` +${lg.length - 1}` : ""}</span>` : "";
   let ctrl;
   if (h.freq === "day" && h.target > 1) {
     ctrl = `<div class="counter">
@@ -248,7 +271,7 @@ function habitRow(h, k) {
   }
   return `<li class="habit${done ? " done" : ""}" style="--c:${a.color}">
     <span class="hicon">${icon(h.icon)}</span>
-    <div class="hmeta"><span class="hname">${esc(h.name)}</span><span class="hsub">${sub}</span></div>
+    <div class="hmeta"><span class="hname">${esc(h.name)}</span><span class="hsub">${sub}</span>${linkLine}</div>
     ${ctrl}
     <button type="button" class="edit-btn" data-act="h-edit" data-id="${h.id}" data-fk="he-${h.id}" aria-label="${esc(h.name)} bearbeiten">${ui("dots")}</button>
   </li>`;
@@ -304,7 +327,7 @@ function vHome() {
   </header>
   ${S.welcome !== false ? `<section class="card welcome" aria-labelledby="wl">
     <h2 id="wl">Willkommen in deinem Planer</h2>
-    <ol class="small"><li>Hak unten ab, was du heute schon gemacht hast.</li><li>Pass Gewohnheiten und Ziele an: alles lässt sich über «…» ändern, Ideen findest du unter «Gewohnheiten».</li><li>Auf dem iPhone: in Safari «Teilen» → «Zum Home-Bildschirm». Nur so bleiben deine Daten sicher gespeichert.</li></ol>
+    <ol class="small"><li>${S.habits.length ? "Hak unten ab, was du heute schon gemacht hast." : "Leg unter «Gewohnheiten» deine ersten Gewohnheiten an, selbst oder aus den Ideen."}</li><li>Pass Gewohnheiten und Ziele an: alles lässt sich über «…» ändern, Ideen findest du unter «Gewohnheiten».</li><li>Auf dem iPhone: in Safari «Teilen» → «Zum Home-Bildschirm». Nur so bleiben deine Daten sicher gespeichert.</li></ol>
     <div><button type="button" class="btn sm" data-act="welcome-off">Verstanden</button></div>
   </section>` : ""}
   <div class="dash">
@@ -424,7 +447,7 @@ function vGoals() {
   ${byArea ? `<div class="grid two">${byArea}</div>` : `<section class="card"><p class="empty">Noch keine Ziele. Ein gutes Ziel ist messbar: «12 Bücher lesen» statt «mehr lesen».</p></section>`}`;
 }
 function goalCard(g) {
-  const a = area(g.area), p = Math.round(goalPct(g) * 100);
+  const a = area(g.area), p = Math.round(goalPct(g) * 100), lh = linkedHabit(g);
   const unit = g.unit ? " " + esc(g.unit) : "";
   const dl = g.deadline ? `bis ${parse(g.deadline).getDate()}. ${MONTHS[parse(g.deadline).getMonth()]} ${g.deadline.slice(0, 4)}` : "";
   const step = g.target >= 500 ? 50 : g.target >= 100 && g.unit === "%" ? 5 : 1;
@@ -432,11 +455,12 @@ function goalCard(g) {
     <div class="gtop"><span class="gtitle">${esc(g.title)}</span>
       <button type="button" class="edit-btn" data-act="g-edit" data-id="${g.id}" data-fk="ge-${g.id}" aria-label="«${esc(g.title)}» bearbeiten">${ui("dots")}</button></div>
     <div class="bar" role="progressbar" aria-label="${esc(g.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i style="width:${p}%"></i></div>
-    <div class="gfoot"><span class="num">${fmt(g.current)} von ${fmt(g.target)}${unit} · ${p}%${dl ? " · " + dl : ""}</span>
+        <div class="gfoot"><span class="num">${fmt(goalValue(g))} von ${fmt(g.target)}${unit} · ${p}%${dl ? " · " + dl : ""}</span>
       <span class="counter">
         <button type="button" class="icon-btn" data-act="g-dec" data-id="${g.id}" data-step="${step}" data-fk="gd-${g.id}" aria-label="${esc(g.title)}: minus ${step}" ${g.current > 0 ? "" : "disabled"}>${ui("minus")}</button>
-        <button type="button" class="icon-btn" data-act="g-inc" data-id="${g.id}" data-step="${step}" data-fk="gi-${g.id}" aria-label="${esc(g.title)}: plus ${step}, jetzt ${fmt(g.current)}">${ui("plus")}</button>
+        <button type="button" class="icon-btn" data-act="g-inc" data-id="${g.id}" data-step="${step}" data-fk="gi-${g.id}" aria-label="${esc(g.title)}: plus ${step}, jetzt ${fmt(goalValue(g))}">${ui("plus")}</button>
       </span></div>
+    ${lh ? `<span class="small muted linknote">${icon(lh.icon)}Zählt automatisch mit «${esc(lh.name)}»${autoPart(g) ? ` · davon ${fmt(autoPart(g))} durch Haken` : ""}</span>` : ""}
   </div>`;
 }
 const fmt = n => Number(n).toLocaleString("de-CH");
@@ -516,7 +540,7 @@ function openDlg(title, body, foot, submit) {
   if (f) f.focus();
 }
 function closeDlg() { dlg.close(); }
-dlg.addEventListener("close", () => { onSubmit = null; if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); else restoreFocus(lastFk || "__lost"); });
+dlg.addEventListener("close", () => { if (dlg.open) return; /* schon das nächste Fenster offen */ onSubmit = null; if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); else restoreFocus(lastFk || "__lost"); });
 dlg.addEventListener("click", e => { if (e.target === dlg) closeDlg(); });
 dlgForm.addEventListener("submit", e => {
   const btn = e.submitter;
@@ -537,7 +561,7 @@ const areaChips = (sel, name = "area") => `<div class="chips">${S.areas.map(a =>
 
 function habitDlg(h) {
   const isNew = !h;
-  h = h || {name:"", area:"health", icon:"spark", freq:"day", target:1};
+  h = h || {name:"", area:S.areas[0].id, icon:"spark", freq:"day", target:1};
   const body = `
     <label class="field"><span>Name</span><input type="text" name="name" value="${esc(h.name)}" maxlength="60" placeholder="z. B. Morgenspaziergang" required></label>
     <fieldset><legend class="legend-lbl">Bereich</legend>${areaChips(h.area)}</fieldset>
@@ -555,7 +579,8 @@ function habitDlg(h) {
     <button type="submit" class="btn" value="cancel" formnovalidate>Abbrechen</button><button type="submit" class="btn primary" value="ok">Speichern</button>`;
   openDlg(isNew ? "Neue Gewohnheit" : "Gewohnheit bearbeiten", body, foot, (fd, act) => {
     if (act === "delete") {
-      if (!confirm(`«${h.name}» löschen? Die abgehakten Tage dieser Gewohnheit gehen verloren.`)) return false;
+      if (!confirm(`«${h.name}» löschen? Die abgehakten Tage dieser Gewohnheit gehen verloren.${goalsFor(h).length ? " Verknüpfte Ziele behalten ihren Stand." : ""}`)) return false;
+      goalsFor(h).forEach(g => { g.current = goalValue(g); delete g.link; });
       S.habits = S.habits.filter(x => x.id !== h.id);
       Object.keys(S.log).forEach(d => { delete S.log[d][h.id]; if (!Object.keys(S.log[d]).length) delete S.log[d]; });
       save(); render(); toast("Gewohnheit gelöscht"); return;
@@ -563,7 +588,7 @@ function habitDlg(h) {
     if (act === "archive") { h.archived = !h.archived; save(); render(); toast(h.archived ? "Pausiert, Verlauf bleibt erhalten" : "Fortgesetzt"); return; }
     const name = String(fd.get("name") || "").trim();
     if (!name) { $("#dErr").textContent = "Gib der Gewohnheit einen Namen."; dlg.querySelector("[name=name]").focus(); return false; }
-    const v = {name, area: fd.get("area") || "health", icon: fd.get("icon") || "spark", freq: fd.get("freq"), target: clamp(parseInt(fd.get("target"), 10) || 1, 1, 50)};
+    const v = {name, area: fd.get("area") || S.areas[0].id, icon: fd.get("icon") || "spark", freq: fd.get("freq"), target: clamp(parseInt(fd.get("target"), 10) || 1, 1, 50)};
     if (isNew) S.habits.push({id:uid(), created:today(), ...v}); else Object.assign(h, v);
     save(); render(); toast(isNew ? "Gewohnheit angelegt" : "Gespeichert");
   });
@@ -581,18 +606,23 @@ function ideasDlg() {
 
 function goalDlg(g) {
   const isNew = !g;
-  g = g || {title:"", area:"school", current:0, target:10, unit:"", deadline:"2027-12-31"};
+  g = g || {title:"", area:S.areas[0].id, current:0, target:10, unit:"", deadline:"2027-12-31"};
   const body = `
     <label class="field"><span>Ziel</span><input type="text" name="title" value="${esc(g.title)}" maxlength="80" placeholder="z. B. Bücher lesen" required></label>
     <fieldset><legend class="legend-lbl">Bereich</legend>${areaChips(g.area)}</fieldset>
     <div class="two-col">
-      <label class="field"><span>Aktueller Stand</span><input type="number" name="current" min="0" step="any" inputmode="decimal" value="${g.current}"></label>
+      <label class="field"><span>Aktueller Stand</span><input type="number" name="current" min="0" step="any" inputmode="decimal" value="${isNew ? 0 : goalValue(g)}"></label>
       <label class="field"><span>Zielwert</span><input type="number" name="target" min="1" step="any" inputmode="decimal" value="${g.target}"></label>
     </div>
     <div class="two-col">
       <label class="field"><span>Einheit (optional)</span><input type="text" name="unit" maxlength="20" value="${esc(g.unit)}" placeholder="CHF, Bücher, %"></label>
       <label class="field"><span>Bis wann</span><input type="date" name="deadline" value="${esc(g.deadline)}"></label>
     </div>
+    <div class="two-col">
+      <label class="field"><span>Mitzählen mit</span><select name="link" aria-describedby="linkHelp" data-act="link-sel"><option value="">Nein, von Hand</option>${S.habits.filter(h => !h.archived || (g.link && g.link.habit === h.id)).map(h => `<option value="${h.id}" ${g.link && g.link.habit === h.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></label>
+      <label class="field" id="sinceField" ${g.link ? "" : "hidden"}><span>Zählt ab</span><input type="date" name="since" aria-describedby="linkHelp" value="${esc(g.link && g.link.since || today())}"></label>
+    </div>
+    <p class="small muted" id="linkHelp" ${g.link ? "" : "hidden"}>Jeder Haken zählt +1 (bei «8× pro Tag» der ganze Tag). Mit + und − trägst du den Rest nach.</p>
     <p class="small muted">Für ein Ja/Nein-Ziel wie eine Prüfung: Zielwert 1, Stand 0. Wenn es geschafft ist, auf 1 setzen.</p>
     <p class="err" id="dErr" role="alert"></p>`;
   const foot = `${isNew ? "" : `<button type="submit" class="btn danger left" value="delete">Löschen</button>`}<button type="submit" class="btn" value="cancel" formnovalidate>Abbrechen</button><button type="submit" class="btn primary" value="ok">Speichern</button>`;
@@ -605,9 +635,46 @@ function goalDlg(g) {
     const target = parseFloat(fd.get("target"));
     if (!title) { $("#dErr").textContent = "Beschreib dein Ziel kurz."; return false; }
     if (!(target > 0)) { $("#dErr").textContent = "Der Zielwert muss grösser als 0 sein."; return false; }
-    const v = {title, area: fd.get("area") || "school", current: Math.max(0, parseFloat(fd.get("current")) || 0), target, unit: String(fd.get("unit") || "").trim(), deadline: fd.get("deadline") || ""};
-    if (isNew) S.goals.push({id:uid(), ...v}); else Object.assign(g, v);
+    const total = Math.max(0, parseFloat(fd.get("current")) || 0);
+    const lid = String(fd.get("link") || ""), since = String(fd.get("since") || "") || today();
+    const v = {title, area: fd.get("area") || S.areas[0].id, target, unit: String(fd.get("unit") || "").trim(), deadline: fd.get("deadline") || ""};
+    v.link = lid ? {habit: lid, since} : undefined;
+    const auto = lid ? autoPart({...v}) : 0;
+    if (total < auto) { $("#dErr").textContent = `Seit «Zählt ab» hast du schon ${fmt(auto)}-mal abgehakt. Der Stand kann nicht tiefer sein. Setz «Zählt ab» später, wenn du weniger zählen willst.`; dlg.querySelector("[name=current]").focus(); return false; }
+    // Der eingegebene Stand ist die Summe: von Hand = Summe minus automatisch gezählte Haken
+    v.current = Math.max(0, Math.round((total - (lid ? autoPart({...v}) : 0)) * 100) / 100);
+    if (isNew) S.goals.push({id:uid(), ...v}); else { Object.assign(g, v); if (!lid) delete g.link; }
     save(); render(); toast(isNew ? "Ziel angelegt" : "Gespeichert");
+  });
+}
+
+const SWATCHES = ["#8fdcaa","#8ab4ff","#f2c46d","#c9a2ff","#6fd8cc","#ffa47f","#f79ac0","#e6e36e","#9ad0f5","#d8b98a"];
+function areaRow(a) {
+  return `<li class="arow" data-aid="${esc(a.id)}">
+    <label class="sr-only" for="ac_${esc(a.id)}">Farbe für ${esc(a.name || "neuen Bereich")}</label>
+    <input type="color" id="ac_${esc(a.id)}" name="ac_${esc(a.id)}" value="${esc(a.color)}">
+    <label class="sr-only" for="an_${esc(a.id)}">Name des Bereichs</label>
+    <input type="text" id="an_${esc(a.id)}" name="an_${esc(a.id)}" value="${esc(a.name)}" maxlength="30" placeholder="Name, z. B. Fussball">
+    <button type="button" class="edit-btn" data-act="area-del" data-aid="${esc(a.id)}" aria-label="Bereich ${esc(a.name || "")} entfernen">${ui("trash")}</button>
+  </li>`;
+}
+function areasDlg() {
+  const used = id => S.habits.filter(h => h.area === id).length + S.goals.filter(g => g.area === id).length;
+  const body = `<p class="small muted">Name und Farbe ändern, neue Bereiche hinzufügen oder entfernen. Gewohnheiten und Ziele eines entfernten Bereichs kommen in den ersten Bereich der Liste.</p>
+    <ul class="alist" id="alist">${S.areas.map(areaRow).join("")}</ul>
+    <div><button type="button" class="btn sm" data-act="area-add">${ui("plus")}Bereich hinzufügen</button></div>
+    <p class="err" id="dErr" role="alert"></p>`;
+  openDlg("Bereiche", body, `<button type="submit" class="btn" value="cancel" formnovalidate>Abbrechen</button><button type="submit" class="btn primary" value="ok">Speichern</button>`, fd => {
+    const rows = [...dlg.querySelectorAll(".arow")];
+    const next = rows.map(r => { const id = r.dataset.aid; return {id, name: String(fd.get("an_" + id) || "").trim(), color: String(fd.get("ac_" + id) || "#8fdcaa")}; }).filter(a => a.name);
+    if (!next.length) { $("#dErr").textContent = "Es braucht mindestens einen Bereich mit Namen."; return false; }
+    const keep = new Set(next.map(a => a.id)), fallback = next[0].id;
+    const moved = S.areas.filter(a => !keep.has(a.id)).reduce((n, a) => n + used(a.id), 0);
+    S.habits.forEach(h => { if (!keep.has(h.area)) h.area = fallback; });
+    S.goals.forEach(g => { if (!keep.has(g.area)) g.area = fallback; });
+    S.tasks.forEach(x => { if (x.area && !keep.has(x.area)) x.area = ""; });
+    S.areas = next; save(); render();
+    toast(moved ? `Gespeichert. ${moved} Einträge sind jetzt bei «${next[0].name}»` : "Bereiche gespeichert");
   });
 }
 
@@ -623,6 +690,14 @@ function settingsDlg() {
         <label class="btn sm" style="cursor:pointer">Backup laden<input type="file" accept="application/json,.json" data-act="import" class="sr-only"></label>
         <button type="button" class="btn sm danger" data-act="reset">Alles zurücksetzen</button>
       </div>
+    </div>
+    <div class="stack" style="gap:8px">
+      <span class="legend-lbl">Selbst einrichten</span>
+      <p class="small muted">Bereiche sind die Lebensbereiche im Rad, z. B. «Fussball» oder «Familie». Gewohnheiten und Ziele legst du direkt unter «Gewohnheiten» und «Ziele» an.</p>
+      <div class="row">
+        <button type="button" class="btn sm" data-act="areas">Bereiche bearbeiten</button>
+        <button type="button" class="btn sm" data-act="blank">Leer anfangen</button>
+      </div>
     </div>`;
   openDlg("Einstellungen", body, `<button type="submit" class="btn" value="cancel" formnovalidate>Abbrechen</button><button type="submit" class="btn primary" value="ok">Speichern</button>`, fd => {
     S.name = String(fd.get("name") || "").trim();
@@ -632,6 +707,13 @@ function settingsDlg() {
 }
 
 /* ---------- Toast ---------- */
+function goalToast(h, k, delta) {
+  const g = goalsFor(h).find(g => k >= (g.link.since || "") && k <= today() && (!g.deadline || k <= g.deadline));
+  if (!g || !delta) return false;
+  const v = goalValue(g);
+  toast(delta > 0 && v >= g.target && v - 1 < g.target ? `Ziel erreicht: ${g.title}` : `${delta > 0 ? "+1" : "−1"} für «${g.title}»: ${fmt(v)} von ${fmt(g.target)}`);
+  return true;
+}
 function toast(msg, undo) {
   const t = $("#toast");
   t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button" id="undoBtn">Rückgängig</button>` : ""}`;
@@ -652,9 +734,9 @@ document.addEventListener("click", e => {
   const k = view.name === "home" ? today() : view.day;
   const h = S.habits.find(x => x.id === id), gl = S.goals.find(x => x.id === id);
   switch (act) {
-    case "h-toggle": setCount(id, k, doneOnDay(h, k) ? 0 : (h.freq === "day" ? h.target : 1)); render(); break;
-    case "h-inc": setCount(id, k, count(id, k) + 1); render(); if (count(id, k) === h.target) toast(`${h.name}: Tagesziel erreicht`); break;
-    case "h-dec": setCount(id, k, Math.max(0, count(id, k) - 1)); render(); break;
+    case "h-toggle": { const was = doneOnDay(h, k), before = count(id, k); setCount(id, k, was ? 0 : (h.freq === "day" ? h.target : 1)); render(); goalToast(h, k, h.freq === "day" ? (was ? -1 : 1) : count(id, k) - before); break; }
+    case "h-inc": setCount(id, k, count(id, k) + 1); render(); if (count(id, k) === h.target) { if (!goalToast(h, k, 1)) toast(`${h.name}: Tagesziel erreicht`); } break;
+    case "h-dec": { const full = count(id, k) >= h.target; setCount(id, k, Math.max(0, count(id, k) - 1)); render(); if (full && h.freq === "day" && count(id, k) < h.target) goalToast(h, k, -1); break; }
     case "h-edit": habitDlg(h); break;
     case "h-new": habitDlg(); break;
     case "h-unarchive": h.archived = false; save(); render(); break;
@@ -676,7 +758,7 @@ document.addEventListener("click", e => {
     }
     case "g-new": goalDlg(); break;
     case "g-edit": goalDlg(gl); break;
-    case "g-inc": gl.current = Math.round((gl.current + +b.dataset.step) * 100) / 100; save(); render(); if (gl.current >= gl.target && gl.current - +b.dataset.step < gl.target) toast(`Ziel erreicht: ${gl.title}`); break;
+    case "g-inc": gl.current = Math.round(((Number(gl.current) || 0) + +b.dataset.step) * 100) / 100; save(); render(); if (goalValue(gl) >= gl.target && goalValue(gl) - +b.dataset.step < gl.target) toast(`Ziel erreicht: ${gl.title}`); break;
     case "g-dec": gl.current = Math.max(0, Math.round((gl.current - +b.dataset.step) * 100) / 100); save(); render(); break;
     case "m-prev": { const d = parse(view.month + "-01"); d.setMonth(d.getMonth() - 1); view.month = dkey(d).slice(0, 7); render(); break; }
     case "m-next": { const d = parse(view.month + "-01"); d.setMonth(d.getMonth() + 1); view.month = dkey(d).slice(0, 7); render(); break; }
@@ -689,6 +771,24 @@ document.addEventListener("click", e => {
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `planer-backup-${today()}.json`;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast("Backup heruntergeladen"); break;
     }
+    case "areas": closeDlg(); areasDlg(); break;
+    case "area-add": {
+      const id = "a" + uid(), list = $("#alist");
+      list.insertAdjacentHTML("beforeend", areaRow({id, name:"", color: SWATCHES[list.children.length % SWATCHES.length]}));
+      $("#an_" + id).focus(); break;
+    }
+    case "area-del": {
+      const row = b.closest(".arow"), nm = row.querySelector("input[type=text]").value || "diesen Bereich";
+      const n = S.habits.filter(h => h.area === row.dataset.aid).length + S.goals.filter(g => g.area === row.dataset.aid).length;
+      if (n && !confirm(`«${nm}» entfernen? ${n} Gewohnheiten/Ziele kommen in den ersten Bereich der Liste (erst beim Speichern).`)) break;
+      const nx = row.nextElementSibling || row.previousElementSibling; row.remove();
+      (nx ? nx.querySelector("input[type=text]") : dlg.querySelector("[data-act=area-add]")).focus(); break;
+    }
+    case "blank":
+      if (confirm("Leer anfangen? Alle Gewohnheiten, Ziele, Aufgaben und Haken werden gelöscht. Name, Motto und Bereiche bleiben. Mach vorher ein Backup, wenn du etwas behalten willst.")) {
+        S.habits = []; S.goals = []; S.tasks = []; S.log = {}; S.welcome = true; save(); closeDlg(); go("home"); toast("Leer. Leg jetzt deine eigenen Gewohnheiten und Ziele an.");
+      }
+      break;
     case "reset":
       if (confirm("Wirklich alles löschen und mit den Standardwerten neu beginnen? Das lässt sich nicht rückgängig machen.")) { S = defaults(); save(); closeDlg(); go("home"); toast("Zurückgesetzt"); }
       break;
@@ -696,13 +796,16 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const el = e.target;
+  if (el.dataset.act === "link-sel") { ["#sinceField", "#linkHelp"].forEach(q => { const f = $(q); if (f) f.hidden = !el.value; }); }
   if (el.dataset.act === "t-toggle") {
     const t = S.tasks.find(x => x.id === el.dataset.id); if (t) { t.done = el.checked; save(); render(); }
   }
   if (el.dataset.act === "import" && el.files[0]) {
     el.files[0].text().then(txt => {
       const d = JSON.parse(txt);
-      if (!d || d.v !== 1 || !Array.isArray(d.habits) || !Array.isArray(d.goals) || !d.log || typeof d.log !== "object" || Array.isArray(d.log) || !d.habits.every(h => h && typeof h.id === "string" && typeof h.name === "string" && /^(day|week|month)$/.test(h.freq) && h.target > 0) || !d.goals.every(g => g && typeof g.id === "string" && typeof g.title === "string" && g.target > 0)) throw new Error();
+      if (!d || d.v !== 1 || !Array.isArray(d.habits) || !Array.isArray(d.goals) || !d.log || typeof d.log !== "object" || Array.isArray(d.log) || !d.habits.every(h => h && typeof h.id === "string" && typeof h.name === "string" && /^(day|week|month)$/.test(h.freq) && h.target > 0) || !d.goals.every(g => g && typeof g.id === "string" && typeof g.title === "string" && g.target > 0 && (g.current == null || Number.isFinite(g.current)) && (!g.deadline || typeof g.deadline === "string") && (!g.link || (typeof g.link.habit === "string" && (!g.link.since || typeof g.link.since === "string"))))
+        || !Object.values(d.log).every(v => v && typeof v === "object" && !Array.isArray(v))
+        || (d.areas && (!Array.isArray(d.areas) || !d.areas.every(a => a && typeof a.id === "string" && typeof a.name === "string" && /^#[0-9a-f]{6}$/i.test(a.color))))) throw new Error();
       if (!confirm("Backup laden? Die aktuellen Daten auf diesem Gerät werden ersetzt.")) return;
       d.tasks = Array.isArray(d.tasks) ? d.tasks : []; d.areas = Array.isArray(d.areas) && d.areas.length ? d.areas : AREAS.map(a => ({...a}));
       S = d; save(); closeDlg(); go("home"); toast("Backup geladen");

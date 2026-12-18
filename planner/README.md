@@ -8,6 +8,11 @@ Persönlicher Planer als Web-App (PWA) für den Home-Bildschirm. Läuft im Brows
 - **Tag:** Aufgaben nach Morgen, Nachmittag, Abend; offene Aufgaben der letzten 14 Tage übernehmen
 - **Ziele:** messbare Jahresziele mit Stand, Zielwert und Frist
 - **Rückblick:** Zahlen pro Monat und ein kurzer Text mit Fokus für den nächsten Monat
+- **Selbst einrichten** (Zahnrad): eigene Bereiche mit Name und Farbe, «Leer anfangen» ohne Vorlagen
+
+## Ziele mit Gewohnheiten verknüpfen
+Ein Ziel kann mit einer Gewohnheit verknüpft sein (`link: {habit, since}`). Angezeigt wird `goalValue = current + Haken seit since`.
+`current` ist der Teil von Hand (+/−). Wird die Gewohnheit gelöscht, friert der Stand ein.
 
 ## Berechnungen
 - Lebensbalance pro Bereich: Erfüllungsquote der Gewohnheiten der letzten 30 Tage, gemittelt mit dem Stand der Ziele im Bereich

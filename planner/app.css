@@ -229,3 +229,14 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 .top:has(> .grow){flex-wrap:nowrap;align-items:flex-start}
+.linknote{display:flex;align-items:center;gap:6px}
+.linknote svg{width:16px;height:16px;color:var(--accent)}
+.linknote svg{color:var(--c,var(--accent))}
+.hlink{font-size:.8rem;color:var(--fg);opacity:.9}
+.habit.done .hsub{color:#c4d6c9}
+.toast{width:max-content}
+@media (max-width:360px){.two-col{grid-template-columns:1fr}}
+.alist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.arow{display:flex;align-items:center;gap:8px}
+.arow input[type=text]{flex:1;min-width:0}
+.arow input[type=color]{width:44px;height:44px;padding:2px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.25);flex:none;cursor:pointer}
